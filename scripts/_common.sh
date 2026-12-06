@@ -25,4 +25,6 @@ _i2pplus_unpack_deb() {
     cp -a "$tmp/usr/share/i2p/." "$install_dir/"
     rm -rf "$tmp" "$install_dir/i2pplus.deb"
     chown -R "$app:$app" "$install_dir"
+    # deb content arrives 755; CI fails any others-bit on $install_dir
+    chmod -R o-rwx "$install_dir"
 }
