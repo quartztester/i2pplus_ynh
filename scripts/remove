@@ -1,0 +1,42 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# STOP SYSTEMD SERVICE
+#=================================================
+
+ynh_script_progression "Stopping I2P+ router..."
+systemctl stop "$app" 2>/dev/null || true
+
+#=================================================
+# REMOVE SYSTEM CONFIGURATION
+#=================================================
+
+ynh_script_progression "Removing nginx, logo and systemd unit..."
+ynh_config_remove_nginx
+yunohost service remove "$app" || true
+ynh_config_remove_systemd
+systemctl daemon-reload
+ynh_safe_rm "/usr/share/yunohost/applogos/$app.png"
+
+#=================================================
+# REMOVE APP DIRECTORIES
+#=================================================
+
+ynh_script_progression "Removing router data dir and distribution..."
+ynh_safe_rm "$data_dir"
+ynh_safe_rm "$install_dir"
+ynh_safe_rm "/var/lib/$app"
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+# (the port_ext firewall rules are closed by the ports resource deprovision,
+#  default-jre-headless is removed by the apt resource deprovision)

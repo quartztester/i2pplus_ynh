@@ -1,0 +1,163 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# CHECK THE INSTALL PATH
+#=================================================
+
+if [ "${path:-/}" != "/" ]; then
+    ynh_die --message="The I2P+ console uses absolute URLs and only works at the root of a domain — pick a (sub)domain with path '/'."
+fi
+
+#=================================================
+# SETUP DEFAULTS
+#=================================================
+
+jvm_xmx="${jvm_xmx:-768m}"
+
+#=================================================
+# DEPLOY I2P+ FROM THE PINNED RELEASE DEB
+# ynh_setup_source fetches the raw deb (extract=false, rename); dpkg-deb
+# unpacks its /usr/share/i2p payload into $install_dir.
+#=================================================
+ynh_script_progression "Deploying I2P+ from the pinned release deb..."
+ynh_setup_source --source_id=main --dest_dir="$install_dir"
+_i2pplus_unpack_deb
+
+#=================================================
+# SEED CONFIG (BEFORE FIRST BOOT)
+# updateDisabled: updates come from 'yunohost app upgrade'; the router must
+# not replace package-managed files over the network.
+# floodfillParticipant: this package volunteers capacity to the network
+# (off via Console: Config -> Router manager).
+# Seeding router.config marks a provisioned install, so packaged default
+# clients are NOT copied; the loopback console client seeded here is split
+# into clients.config.d/ at first boot.
+#=================================================
+ynh_script_progression "Seeding router config (peer port $port_ext, floodfill relay, console on $port)..."
+cat > "$data_dir/router.config" <<EOF
+router.updateDisabled=true
+router.floodfillParticipant=true
+i2np.ntcp.port=$port_ext
+i2np.udp.port=$port_ext
+i2np.udp.internalPort=$port_ext
+EOF
+cat > "$data_dir/clients.config" <<EOF
+clientApp.0.args=$port 127.0.0.1 ./webapps/
+clientApp.0.main=net.i2p.router.web.RouterConsoleRunner
+clientApp.0.name=I2P Router Console
+clientApp.0.startOnLoad=true
+EOF
+echo "routerconsole.welcomeWizardComplete=true" >> "$data_dir/router.config"
+chown -R "$app:$app" "$data_dir"
+
+#=================================================
+# INSTALL AND START THE SYSTEMD SERVICE
+#=================================================
+
+ynh_script_progression "Configuring systemd service..."
+ynh_config_add_systemd
+yunohost service add "$app" --description="I2P+ router" --needs_exposed_ports "$port_ext"
+ynh_systemctl --service="$app" --action=start --log_path=systemd --timeout=300
+
+#=================================================
+# FIRST BOOT MUST FINISH BEFORE ANY CONFIG EDIT.
+# clients.config.d/ appears at first boot; hand-editing router.config mid-boot gets clobbered.
+#=================================================
+ynh_script_progression "Waiting for the router's first boot to complete..."
+waited=0
+while [ "$waited" -lt 300 ]; do
+    if [ -d "$data_dir/clients.config.d" ] || curl -fsS -o /dev/null -m 3 "http://127.0.0.1:$port/" 2>/dev/null; then
+        break
+    fi
+    sleep 5
+    waited=$((waited + 5))
+done
+if [ "$waited" -ge 300 ]; then
+    ynh_die --message="First boot did not complete within 300s (no clients.config.d in $data_dir). Check: journalctl -u $app"
+fi
+sleep 5
+
+#=================================================
+# CONFIGURE NGINX AND SSO LOGO
+#=================================================
+
+ynh_script_progression "Configuring nginx (SSO-gated router console)..."
+ynh_config_add_nginx
+
+# Tile logo for the SSO portal (supported override for non-catalog apps)
+if [ -f "$YNH_APP_BASEDIR/doc/i2pplus.png" ]; then
+    cp "$YNH_APP_BASEDIR/doc/i2pplus.png" "/usr/share/yunohost/applogos/$app.png"
+    yunohost user permission update "$app.main" --logo "/usr/share/yunohost/applogos/$app.png" || true
+fi
+
+#=================================================
+# CONSOLE: allow the public hostname (Host-header check).
+# Edit while the router is DOWN: it persists router.config on shutdown and would clobber a live edit.
+#=================================================
+ynh_script_progression "Allowing $domain in the router console's allowedHosts..."
+ynh_app_setting_set --key=console_allowed_hosts --value="localhost,127.0.0.1,[::1],$domain"
+systemctl stop "$app"
+sed -i "s|^routerconsole.allowedHosts=.*|# removed|" "$data_dir/router.config"
+echo "routerconsole.allowedHosts=localhost,127.0.0.1,[::1],$domain" >> "$data_dir/router.config"
+chown "$app:$app" "$data_dir/router.config"
+
+# Enable SAM by default (packaged default ships it startOnLoad=false): downstream apps expect it right after install. Loopback-only.
+# 7656 is the upstream default, first router wins it; fall back to 7666 if taken (e.g. i2pd).
+port_busy() { ss -ltn 2>/dev/null | grep -qE "[:.]$1([[:space:]]|\$)"; }
+port_sam="${port_sam:-7656}"
+if port_busy "$port_sam"; then
+    if port_busy 7666; then
+        ynh_die "Neither SAM port $port_sam nor the fallback 7666 is free. Stop the other router or choose another port."
+    fi
+    ynh_print_warn "SAM port $port_sam is already in use (another I2P router?); using 7666 for $app's SAM bridge."
+    port_sam=7666
+fi
+ynh_app_setting_set --key=port_sam --value=$port_sam
+ynh_script_progression "Enabling the SAM bridge (127.0.0.1:$port_sam)..."
+sam_file="$data_dir/clients.config.d/01-net.i2p.sam.SAMBridge-clients.config"
+if [ -f "$sam_file" ]; then
+    sed -i "s|^clientApp.0.startOnLoad=.*|clientApp.0.startOnLoad=true|" "$sam_file"
+else
+    cat > "$sam_file" <<EOF
+clientApp.0.args=sam.keys 127.0.0.1 $port_sam i2cp.tcp.host=127.0.0.1 i2cp.tcp.port=7654
+clientApp.0.delay=120
+clientApp.0.main=net.i2p.sam.SAMBridge
+clientApp.0.name=SAM application bridge
+clientApp.0.startOnLoad=true
+EOF
+fi
+chown "$app:$app" "$sam_file"
+# 'restart' rather than 'start': always land on a known state.
+systemctl restart "$app"
+
+#=================================================
+# WAIT FOR CONSOLE READINESS
+#=================================================
+
+# Jetty/console takes over a minute after cold restart; poll so slow hardware doesn't false-alarm.
+ready=0
+for i in $(seq 1 24); do
+    if curl -fsS -o /dev/null -m 5 "http://127.0.0.1:$port/" 2>/dev/null; then
+        ready=1
+        break
+    fi
+    sleep 10
+done
+if [ "$ready" -eq 1 ]; then
+    ynh_print_warn "Console: https://$domain$path (SSO-gated). Loopback: http://127.0.0.1:$port"
+else
+    ynh_print_warn "Console not answering after ~4 min — check: journalctl -u $app"
+fi
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+ynh_script_progression "IMPORTANT: forward TCP $port_ext AND UDP $port_ext on your router to this server's LAN address, or the router stays 'Firewalled' and relays almost nothing. Router data dir: $data_dir"

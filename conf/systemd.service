@@ -1,0 +1,52 @@
+[Unit]
+Description=I2P+ router (app: __APP__)
+Documentation=https://i2pplus.github.io/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP__
+Group=__APP__
+WorkingDirectory=__INSTALL_DIR__
+# direct RouterLaunch exec: i2prouter-nowrapper nohup-daemonizes, unsupervisable by systemd; flags mirror upstream
+ExecStart=/usr/bin/java -cp .:lib/* -Djava.net.preferIPv4Stack=false -Djava.library.path=__INSTALL_DIR__:__INSTALL_DIR__/lib -Di2p.dir.base=__INSTALL_DIR__ -Di2p.dir.config=__DATA_DIR__ -DloggerFilenameOverride=logs/log-router-@.txt -Xmx__JVM_XMX__ --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/sun.nio.fs=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED net.i2p.router.RouterLaunch
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=90
+# The JVM catches SIGTERM on stop and exits 143; treat that as clean shutdown.
+SuccessExitStatus=143
+
+# one deviation from the template: ReadWritePaths re-opens __INSTALL_DIR__/logs (upstream layout writes logs under the base dir)
+NoNewPrivileges=yes
+ PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+DevicePolicy=closed
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProtectSystem=full
+ReadWritePaths=__INSTALL_DIR__
+ProtectControlGroups=yes
+ ProtectKernelModules=yes
+ProtectKernelTunables=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+ SystemCallFilter=@system-service
+SystemCallFilter=~@clock @debug @module @mount @obsolete @reboot @setuid @swap @cpu-emulation @privileged
+
+# Denying access to capabilities that should not be relevant (see example_ynh)
+ CapabilityBoundingSet=~CAP_RAWIO CAP_MKNOD
+CapabilityBoundingSet=~CAP_AUDIT_CONTROL CAP_AUDIT_READ CAP_AUDIT_WRITE
+CapabilityBoundingSet=~CAP_SYS_BOOT CAP_SYS_TIME CAP_SYS_MODULE CAP_SYS_PACCT
+CapabilityBoundingSet=~CAP_LEASE CAP_LINUX_IMMUTABLE CAP_IPC_LOCK
+CapabilityBoundingSet=~CAP_BLOCK_SUSPEND CAP_WAKE_ALARM
+CapabilityBoundingSet=~CAP_SYS_TTY_CONFIG
+CapabilityBoundingSet=~CAP_MAC_ADMIN CAP_MAC_OVERRIDE
+CapabilityBoundingSet=~CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_SYSLOG
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,26 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+# Keep this path for calling _common.sh inside the execution's context of backup and restore scripts
+source ../settings/scripts/_common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# DECLARE FILES TO BACK UP
+#=================================================
+
+ynh_print_info "Declaring files to be backed up..."
+# The whole router data dir (identity, netDB, config) is archived.
+# $install_dir is NOT backed up: it is rebuilt from the pinned release deb
+# on restore.
+# NB: helpers v2.1 runs collect scripts with cwd = staging dir and NO
+# $BACKUP_DIR — ynh_backup handles relative staging.
+ynh_backup "$data_dir"
+ynh_backup "/etc/systemd/system/$app.service"
+
+#=================================================
+# END OF SCRIPT
+#=================================================

@@ -1,0 +1,129 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+# $data_dir comes from app settings (helpers export it) — do not hardcode.
+
+#=================================================
+# STOP ROUTER, THEN REPLACE THE DISTRIBUTION
+# full_replace wipes the old tree (incl. the previous raw deb) so files
+# removed upstream do not linger; the JVM must be down for the wipe.
+#=================================================
+ynh_script_progression "Stopping I2P+ router..."
+systemctl stop "$app" 2>/dev/null || true
+
+ynh_script_progression "Redeploying I2P+ from the pinned release deb..."
+mkdir -p "$install_dir"
+ynh_setup_source --source_id=main --dest_dir="$install_dir" --full_replace
+_i2pplus_unpack_deb
+
+#=================================================
+# REAPPLY SYSTEM CONFIGURATION
+#=================================================
+
+ynh_script_progression "Re-rendering systemd unit and nginx config..."
+ynh_safe_rm "/etc/systemd/system/$app.service"
+ynh_config_add_systemd
+yunohost service add "$app" --description="I2P+ router" --needs_exposed_ports "$port_ext"
+
+domain=$(ynh_app_setting_get --key=domain || echo "")
+if [ -n "${domain:-}" ]; then
+    ynh_safe_rm "/etc/nginx/conf.d/$domain.d/$app.conf"
+    ynh_config_add_nginx
+fi
+if [ -f "$YNH_APP_BASEDIR/doc/i2pplus.png" ]; then
+    cp "$YNH_APP_BASEDIR/doc/i2pplus.png" "/usr/share/yunohost/applogos/$app.png"
+    yunohost user permission update "$app.main" --logo "/usr/share/yunohost/applogos/$app.png" || true
+fi
+
+#=================================================
+# KEEP UPDATES UNDER PACKAGE MANAGEMENT
+#=================================================
+
+# Covers older installs that left updateDisabled unset.
+grep -q "^router.updateDisabled=true" "$data_dir/router.config" 2>/dev/null \
+    || echo "router.updateDisabled=true" >> "$data_dir/router.config"
+
+#=================================================
+# HEAL A BROKEN FIRST BOOT
+#=================================================
+
+# Self-heal: if the console config was never split out (headless "just a router"), seed it now.
+if [ -d "$data_dir" ] && [ ! -d "$data_dir/clients.config.d" ]; then
+    ynh_script_progression "Seeding missing router-console client config (healing headless first boot)..."
+    mkdir -p "$data_dir/clients.config.d"
+    cat > "$data_dir/clients.config.d/00-net.i2p.router.web.RouterConsoleRunner-clients.config" <<EOF
+clientApp.0.args=$port 127.0.0.1 ./webapps/
+clientApp.0.main=net.i2p.router.web.RouterConsoleRunner
+clientApp.0.name=I2P Router Console
+clientApp.0.startOnLoad=true
+EOF
+    grep -q "^routerconsole.welcomeWizardComplete=" "$data_dir/router.config" 2>/dev/null \
+        || echo "routerconsole.welcomeWizardComplete=true" >> "$data_dir/router.config"
+    chown -R "$app:$app" "$data_dir"
+fi
+
+#=================================================
+# RE-ASSERT CONSOLE ALLOWED HOSTS
+#=================================================
+
+# Re-assert allowedHosts (domain may have changed); edit while DOWN — the router persists router.config at shutdown.
+if [ -n "${domain:-}" ]; then
+    ynh_script_progression "Re-asserting console allowedHosts for $domain..."
+    sed -i "s|^routerconsole.allowedHosts=.*|# removed|" "$data_dir/router.config" 2>/dev/null || true
+    echo "routerconsole.allowedHosts=localhost,127.0.0.1,[::1],$domain" >> "$data_dir/router.config"
+    ynh_app_setting_set --key=console_allowed_hosts --value="localhost,127.0.0.1,[::1],$domain"
+fi
+chown "$app:$app" "$data_dir/router.config" 2>/dev/null || true
+
+#=================================================
+# ENABLE SAM BRIDGE (default for downstream apps)
+#=================================================
+
+# Same edit as install; run while the router is DOWN (clients.config.d is persisted at shutdown).
+# Port policy as install: 7656 for the first router, fallback 7666; existing installs keep their declared port.
+if [ -d "$data_dir" ]; then
+    sam_file="$data_dir/clients.config.d/01-net.i2p.sam.SAMBridge-clients.config"
+    if [ -f "$sam_file" ]; then
+        sed -i "s|^clientApp.0.startOnLoad=.*|clientApp.0.startOnLoad=true|" "$sam_file"
+        # Reconcile the setting with the port the file actually declares.
+        file_port=$(grep -oE "sam\.keys [0-9.]+ [0-9]+" "$sam_file" | awk '{print $3}')
+        if [ -n "$file_port" ]; then
+            ynh_app_setting_set --key=port_sam --value="$file_port"
+        fi
+    else
+        port_sam="${port_sam:-7656}"
+        if ss -ltn 2>/dev/null | grep -qE "[:.]$port_sam([[:space:]]|\$)"; then
+            port_sam=7666
+        fi
+        ynh_app_setting_set --key=port_sam --value="$port_sam"
+        cat > "$sam_file" <<EOF
+clientApp.0.args=sam.keys 127.0.0.1 $port_sam i2cp.tcp.host=127.0.0.1 i2cp.tcp.port=7654
+clientApp.0.delay=120
+clientApp.0.main=net.i2p.sam.SAMBridge
+clientApp.0.name=SAM application bridge
+clientApp.0.startOnLoad=true
+EOF
+    fi
+    chown "$app:$app" "$sam_file"
+    ynh_script_progression "SAM bridge enabled (127.0.0.1:$(ynh_app_setting_get --key=port_sam))"
+fi
+
+#=================================================
+# START SYSTEMD SERVICE
+#=================================================
+
+systemctl daemon-reload
+systemctl restart "$app"
+_i2pplus_wait_console
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+ynh_script_progression "I2P+ upgrade complete."

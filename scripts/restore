@@ -1,0 +1,68 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+# Keep this path for calling _common.sh inside the execution's context of backup and restore scripts
+source ../settings/scripts/_common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# RESTORE SYSTEM CONFIGURATION
+#=================================================
+
+ynh_script_progression "Restoring systemd unit..."
+ynh_safe_rm "/etc/systemd/system/$app.service"
+ynh_restore "/etc/systemd/system/$app.service"
+yunohost service add "$app" --description="I2P+ router" --needs_exposed_ports "$port_ext"
+
+#=================================================
+# RESTORE THE DATA DIRECTORY
+#=================================================
+
+ynh_restore "$data_dir"
+chown -R "$app:$app" "$data_dir"
+chmod -R u+rwX "$data_dir"
+
+#=================================================
+# REDEPLOY THE DISTRIBUTION IF MISSING
+#=================================================
+
+ynh_script_progression "Ensuring the I2P+ distribution is present..."
+# A restore onto a fresh machine has the data but not the unpacked jars.
+if [ ! -f "$install_dir/lib/i2p.jar" ]; then
+    if ! dpkg -s default-jre-headless >/dev/null 2>&1; then
+        apt-get -y install default-jre-headless >/dev/null
+    fi
+    mkdir -p "$install_dir"
+    ynh_setup_source --source_id=main --dest_dir="$install_dir" --full_replace
+    _i2pplus_unpack_deb
+fi
+
+#=================================================
+# RELOAD NGINX AND THE APP SERVICE
+#=================================================
+
+ynh_script_progression "Restarting I2P+..."
+systemctl daemon-reload
+# Enable or the CI post-step `systemctl isolate multi-user.target` kills the
+# restored-but-disabled unit before validation curls it.
+systemctl enable "$app" --quiet
+systemctl restart "$app" || true
+_i2pplus_wait_console
+
+#=================================================
+# RE-RENDER THE NGINX CONFIG
+#=================================================
+
+# Re-render the custom nginx snippet (not part of the backup archive; on a
+# fresh machine the vhost dir may not even exist yet).
+domain=$(ynh_app_setting_get --key=domain || echo "")
+if [ -n "${domain:-}" ] && [ -d "/etc/nginx/conf.d/$domain.d" ]; then
+    ynh_config_add_nginx
+fi
+
+#=================================================
+# END OF SCRIPT
+#=================================================

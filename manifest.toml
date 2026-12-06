@@ -1,0 +1,93 @@
+packaging_format = 2
+
+id = "i2pplus"
+name = "I2P+"
+description.en = "Soft-fork of the Java I2P router, volunteering relay capacity; SAM bridge for local apps"
+
+version = "2.14.0~ynh1"
+
+maintainers = []
+
+[upstream]
+license = "AGPL-3.0-or-later"
+website = "https://i2pplus.github.io/"
+code = "https://github.com/I2PPlus/i2pplus"
+admindoc = "https://geti2p.net/how"
+
+[integration]
+yunohost = ">= 12.0"
+helpers_version = "2.1"
+architectures = ["amd64", "arm64"]
+multi_instance = false
+ldap = "not_relevant"
+sso = "not_relevant"
+disk = "1G"
+ram.build = "50M"
+ram.runtime = "900M"
+
+[install]
+    [install.domain]
+    type = "domain"
+
+    [install.path]
+    type = "path"
+    default = "/"
+
+    [install.init_main_permission]
+    type = "group"
+    default = "all_users"
+
+    [install.jvm_xmx]
+    ask.en = "Java heap limit (e.g. 768m)"
+    help.en = "I2P+ is a Java app. 768m suits a relay; a floodfill router wants 1g or more."
+    type = "string"
+    default = "768m"
+
+    [install.port_sam]
+    ask.en = "SAM bridge port"
+    help.en = "TCP port of this router's SAM bridge for local applications (localhost only). Upstream default 7656; if it is already taken (e.g. the i2pd or java-i2p app's SAM), the install automatically falls back to 7666 so routers coexist."
+    type = "string"
+    default = "7656"
+
+[resources]
+    [resources.apt]
+    packages = "default-jre-headless"
+
+    [resources.system_user]
+
+    # The unpacked I2P+ distribution (jars, webapps, locales). Rebuilt from
+    # the pinned release deb on install/upgrade; not backed up.
+    [resources.install_dir]
+
+    # Router identity, netDB and config — the crown jewels. Backed up and
+    # restored with the app by convention.
+    [resources.data_dir]
+
+    [resources.permissions]
+        main.url = "/"
+        # The I2P console does its own optional auth; ssowat must not inject
+        # Basic creds. SSO still gates the URL.
+        main.auth_header = false
+
+    [resources.ports]
+    # Console port: bound to loopback by the router, never firewalled open.
+    main.default = 7657
+    # I2NP peer port: one port for both transports (NTCP2=TCP, SSU2=UDP).
+    # Fixed so admins can set up a stable router port-forward; the firewall
+    # open/close is handled by this resource (setting: $port_ext).
+    ext.default = 51427
+    ext.exposed = "Both"
+    ext.fixed = true
+
+    # I2P+ ships architecture-independent debs; no deb format in
+    # ynh_setup_source, so the deb is fetched raw and unpacked with
+    # dpkg-deb in the scripts. No autoupdate block on purpose: the fork's
+    # 'continuous' rolling release is the newest GitHub release and carries
+    # no usable version string for the autoupdate tool; bumps are done by
+    # updating url+sha256 here when upstream tags a new release
+    # (https://github.com/I2PPlus/i2pplus/releases).
+    [resources.sources.main]
+    url = "https://github.com/I2PPlus/i2pplus/releases/download/0.9.71%2B/i2p_2.14.0-0%2B_all.deb"
+    sha256 = "d24e38d5e0481a84ba53588b89eb19a35ab731efad81a9d50356b8ead2f85a18"
+    extract = false
+    rename = "i2pplus.deb"
