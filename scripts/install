@@ -32,13 +32,9 @@ _i2pplus_unpack_deb
 
 #=================================================
 # SEED CONFIG (BEFORE FIRST BOOT)
-# updateDisabled: updates come from 'yunohost app upgrade'; the router must
-# not replace package-managed files over the network.
-# floodfillParticipant: this package volunteers capacity to the network
-# (off via Console: Config -> Router manager).
-# Seeding router.config marks a provisioned install, so packaged default
-# clients are NOT copied; the loopback console client seeded here is split
-# into clients.config.d/ at first boot.
+# updateDisabled: updates come from 'yunohost app upgrade', not over the network.
+# floodfillParticipant: this package volunteers capacity (off via Console).
+# Seeding router.config marks a provisioned install (packaged default clients not copied).
 #=================================================
 ynh_script_progression "Seeding router config (peer port $port_ext, floodfill relay, console on $port)..."
 cat > "$data_dir/router.config" <<EOF

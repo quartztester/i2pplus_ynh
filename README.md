@@ -4,41 +4,26 @@ It shall NOT be edited by hand.
 -->
 
 <h1>
-  <img src="https://raw.githubusercontent.com/YunoHost/apps/main/logos/i2pplus.png" width="32px" alt="Logo of I2P+">
+  <img src="https://raw.githubusercontent.com/quartztester/i2pplus_ynh/main/logos/i2pplus.png" width="32px" alt="Logo of I2P+">
   I2P+, packaged for YunoHost
 </h1>
 
 Soft-fork of the Java I2P router, volunteering relay capacity; SAM bridge for local apps
 
 [![🌐 Official app website](https://img.shields.io/badge/Official_app_website-darkgreen?style=for-the-badge)](https://i2pplus.github.io/)
-[![Version: 2.14.0~ynh1](https://img.shields.io/badge/Version-2.14.0~ynh1-rgb(18,138,11)?style=for-the-badge)](https://ci-apps.yunohost.org/ci/apps/i2pplus/)
+![Version: 2.14.0~ynh1](https://img.shields.io/badge/Version-2.14.0~ynh1-rgb(18,138,11)?style=for-the-badge)
 
 <div align="center">
 <a href="https://apps.yunohost.org/app/i2pplus"><img height="100px" src="https://github.com/YunoHost/yunohost-artwork/raw/refs/heads/main/badges/neopossum-badges/badge_more_info_on_the_appstore.svg"/></a>
-<a href="https://github.com/YunoHost-Apps/i2pplus_ynh/issues"><img height="100px" src="https://github.com/YunoHost/yunohost-artwork/raw/refs/heads/main/badges/neopossum-badges/badge_report_an_issue.svg"/></a>
+<a href="https://github.com/quartztester/i2pplus_ynh/issues"><img height="100px" src="https://github.com/YunoHost/yunohost-artwork/raw/refs/heads/main/badges/neopossum-badges/badge_report_an_issue.svg"/></a>
 </div>
 
 ## 📦 Developer info
 
-[![Automatic tests level](https://apps.yunohost.org/badge/cilevel/i2pplus)](https://ci-apps.yunohost.org/ci/apps/i2pplus/)
-
 🛠️ Upstream I2P+ repository: <https://github.com/I2PPlus/i2pplus>
 
-Pull request are welcome and should target the [`testing` branch](https://github.com/YunoHost-Apps/i2pplus_ynh/tree/testing).
-
-The `testing` branch can be tested using:
-```
-# fresh install:
-sudo yunohost app install https://github.com/YunoHost-Apps/i2pplus_ynh/tree/testing
-
-# upgrade an existing install:
-sudo yunohost app upgrade i2pplus -u https://github.com/YunoHost-Apps/i2pplus_ynh/tree/testing
-```
-
-You can also switch to the testing branch to update from testing by default (as same as for APT when you chose to use a testing repos) with this command:
-```bash
-sudo yunohost app setting i2pplus upgrade_channel -v testing
-```
+Pull requests are welcome and should target the `main` branch of
+<https://github.com/quartztester/i2pplus_ynh>.
 
 ### 📚 App packaging documentation
 

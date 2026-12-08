@@ -55,37 +55,30 @@ ram.runtime = "900M"
 
     [resources.system_user]
 
-    # The unpacked I2P+ distribution (jars, webapps, locales). Rebuilt from
-    # the pinned release deb on install/upgrade; not backed up.
+    # Unpacked I2P+ distribution; rebuilt from the pinned deb, not backed up.
     [resources.install_dir]
 
-    # Router identity, netDB and config — the crown jewels. Backed up and
-    # restored with the app by convention.
+    # Router identity, netDB and config — backed up with the app by convention.
     [resources.data_dir]
 
     [resources.permissions]
         main.url = "/"
-        # The I2P console does its own optional auth; ssowat must not inject
-        # Basic creds. SSO still gates the URL.
+        # Console does its own optional auth; ssowat must not inject Basic creds.
         main.auth_header = false
 
     [resources.ports]
     # Console port: bound to loopback by the router, never firewalled open.
     main.default = 7657
-    # I2NP peer port: one port for both transports (NTCP2=TCP, SSU2=UDP).
-    # Fixed so admins can set up a stable router port-forward; the firewall
-    # open/close is handled by this resource (setting: $port_ext).
+    # One peer port for both transports (NTCP2=TCP, SSU2=UDP), fixed so
+    # admins can set up a stable port-forward; firewall handled by this resource.
     ext.default = 51427
     ext.exposed = "Both"
     ext.fixed = true
 
-    # I2P+ ships architecture-independent debs; no deb format in
-    # ynh_setup_source, so the deb is fetched raw and unpacked with
-    # dpkg-deb in the scripts. No autoupdate block on purpose: the fork's
-    # 'continuous' rolling release is the newest GitHub release and carries
-    # no usable version string for the autoupdate tool; bumps are done by
-    # updating url+sha256 here when upstream tags a new release
-    # (https://github.com/I2PPlus/i2pplus/releases).
+    # Arch-independent deb, fetched raw and unpacked with dpkg-deb (no deb
+    # format in ynh_setup_source). No autoupdate: upstream tags releases
+    # 'continuous'/'0.9.71+', which the autoupdate tool rejects as non-version
+    # tags; bumps update url+sha256 here (upstream GitHub releases).
     [resources.sources.main]
     url = "https://github.com/I2PPlus/i2pplus/releases/download/0.9.71%2B/i2p_2.14.0-0%2B_all.deb"
     sha256 = "d24e38d5e0481a84ba53588b89eb19a35ab731efad81a9d50356b8ead2f85a18"
